@@ -14,18 +14,22 @@ publish = false
 
 [workspace.dependencies]
 polito-students-core = { path = "crates/core" }
-polito-client = { path = "../polito-students-sdk/crates/polito-client" }
+polito-client = { path = "../sdk/crates/polito-client" }
 
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 crossterm = { version = "0.29", features = ["event-stream"] }
 directories = "6.0.0"
 futures = "0.3"
+globset = "0.4.22"
 keyring = "4.2.0"
 rpassword = "7.5.5"
+rustyline = { version = "19.0.0", features = ["derive"] }
 ratatui = "0.30.2"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1"
+shlex = "2.0.1"
+tabwriter = "1.4.1"
 tokio = { version = "1.54.2", features = ["full"] }
 toml = "1.2.3"
 

@@ -1,4 +1,5 @@
 mod commands;
+mod table;
 
 use std::process::ExitCode;
 

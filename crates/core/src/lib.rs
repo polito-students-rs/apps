@@ -5,9 +5,11 @@
 
 pub mod client;
 pub mod config;
+pub mod mirror;
 pub mod paths;
 pub mod secrets;
 pub mod session;
+pub mod sync;
 
 pub use polito_client;
 
@@ -32,7 +34,14 @@ impl Environment {
         Ok(Self { paths, config })
     }
 
-    pub fn save_config(&self) -> Result<()> {
-        self.config.save(&self.paths.config_file())
+    /// Applies `change` to the configuration on disk and saves it, so edits
+    /// made meanwhile by hand or by another interface are kept.
+    pub fn update_config(&mut self, change: impl FnOnce(&mut Config)) -> Result<()> {
+        let path = self.paths.config_file();
+        let mut config = Config::load(&path)?;
+        change(&mut config);
+        config.save(&path)?;
+        self.config = config;
+        Ok(())
     }
 }

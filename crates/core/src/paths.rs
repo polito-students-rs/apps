@@ -3,12 +3,18 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use directories::ProjectDirs;
+use directories::{BaseDirs, ProjectDirs};
 
 const QUALIFIER: &str = "it";
 const ORGANIZATION: &str = "polito-students-rs";
 const APPLICATION: &str = "polito-students";
 const CONFIG_FILE: &str = "config.toml";
+const SYNC_FILE: &str = "sync.json";
+
+/// The home folder of the user, if the system knows it.
+pub fn home_dir() -> Option<PathBuf> {
+    BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf())
+}
 
 #[derive(Debug, Clone)]
 pub struct Paths {
@@ -42,5 +48,10 @@ impl Paths {
 
     pub fn config_file(&self) -> PathBuf {
         self.config_dir.join(CONFIG_FILE)
+    }
+
+    /// What has been downloaded, see [`crate::sync`].
+    pub fn sync_file(&self) -> PathBuf {
+        self.data_dir.join(SYNC_FILE)
     }
 }
