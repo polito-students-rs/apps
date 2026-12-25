@@ -74,8 +74,9 @@ pub async fn run(
     }
     if !found {
         bail!(
-            "no local folder to sync: set one with `lcd` in `polito courses files <course>`, \
-             or for all the courses with `polito courses config-dir <path>`"
+            "no local folder to sync: set one with `polito courses config-dir <path>`, \
+             adding `--course <course>` for a single course, or with `lcd` in \
+             `polito courses files <course>` for a single folder"
         );
     }
 

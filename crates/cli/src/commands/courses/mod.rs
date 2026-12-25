@@ -1,6 +1,7 @@
 //! `polito courses`: the courses of the current career (SDK module `courses`).
 
 mod complete;
+mod config_dir;
 mod shell;
 mod sync;
 mod transfer;
@@ -16,7 +17,7 @@ use polito_students_core::polito_client::PolitoClient;
 use polito_students_core::polito_client::courses::{
     CourseModuleTeachingPeriod, CourseModuleYear, CourseOverview,
 };
-use polito_students_core::{Environment, client, mirror, paths, secrets};
+use polito_students_core::{Environment, client, mirror, secrets};
 
 use crate::table::{EMPTY, Table};
 
@@ -48,38 +49,61 @@ pub enum CoursesCommand {
         #[arg(short, long)]
         force: bool,
     },
-    /// Print or set the local folder for the material of all the courses
+    /// Print, set or remove the local folder of all the courses, or of one
     ///
-    /// It belongs to the logged in account. Without it, only the remote
-    /// folders given a local one (`lcd` in `polito courses files`) can be
-    /// downloaded.
-    ConfigDir { path: Option<PathBuf> },
+    /// For all the courses, each one goes in its own folder below PATH. With
+    /// `--course`, the material of that course goes directly in PATH; if
+    /// both are set, it goes in both. Files already downloaded are never
+    /// moved or deleted.
+    // the generated usage of an error shows the conflicting arguments together
+    #[command(
+        override_usage = "polito courses config-dir [--course <COURSE>] [PATH]\n       \
+                          polito courses config-dir [--course <COURSE>] --unset"
+    )]
+    ConfigDir {
+        /// Folder to set; the current one is printed when not given
+        path: Option<PathBuf>,
+        /// Only this course or module: id, code or glob on the name, as in
+        /// `polito courses files`
+        #[arg(short, long)]
+        course: Option<String>,
+        /// Remove the folder that is set, whatever it is: PATH is not needed
+        #[arg(short, long, conflicts_with = "path")]
+        unset: bool,
+    },
 }
 
 pub async fn run(command: CoursesCommand, env: &mut Environment) -> Result<()> {
-    // no request needed
-    if let CoursesCommand::ConfigDir { path } = command {
-        return config_dir(env, path).await;
+    match command {
+        CoursesCommand::List => {
+            let client = authenticated_client(env).await?;
+            list(&fetch_teachings(&client).await?)
+        }
+        CoursesCommand::Files { course } => {
+            let client = authenticated_client(env).await?;
+            let course = select_course(&fetch_teachings(&client).await?, &course)?;
+            shell::run(&client, &course, env.clone(), account().await?).await
+        }
+        CoursesCommand::Sync { force } => {
+            let client = authenticated_client(env).await?;
+            let teachings = fetch_teachings(&client).await?;
+            sync::run(&client, &teachings, env, &account().await?, force).await
+        }
+        CoursesCommand::ConfigDir {
+            path,
+            course,
+            unset,
+        } => config_dir::run(env, path, course.as_deref(), unset).await,
     }
+}
 
-    let client = authenticated_client(env).await?;
+async fn fetch_teachings(client: &PolitoClient) -> Result<Vec<Teaching>> {
     let courses = client
         .courses()
         .list()
         .await
         .context("cannot list the courses")?;
-    let teachings = teachings(&courses);
-    match command {
-        CoursesCommand::List => list(&teachings),
-        CoursesCommand::Files { course } => {
-            let course = select_course(&teachings, &course)?;
-            shell::run(&client, &course, env.clone(), account().await?).await
-        }
-        CoursesCommand::Sync { force } => {
-            sync::run(&client, &teachings, env, &account().await?, force).await
-        }
-        CoursesCommand::ConfigDir { path } => config_dir(env, path).await,
-    }
+    Ok(teachings(&courses))
 }
 
 /// Username of the logged in account.
@@ -90,30 +114,7 @@ async fn account() -> Result<String> {
     Ok(session.username)
 }
 
-async fn config_dir(env: &mut Environment, path: Option<PathBuf>) -> Result<()> {
-    let account = account().await?;
-    let home = paths::home_dir();
-    let Some(path) = path else {
-        match account_dir(&env.config, &account, home.as_deref())? {
-            Some(dir) => println!("{}", dir.display()),
-            None => println!("not set"),
-        }
-        return Ok(());
-    };
-    // on the command line a relative path starts from where we are
-    let current = std::env::current_dir().context("cannot read the current directory")?;
-    let dir = mirror::resolve(Some(&current), &path, home.as_deref())
-        .context("cannot determine the home directory")?;
-    if dir.exists() && !dir.is_dir() {
-        bail!("{}: not a directory", dir.display());
-    }
-    println!("{}", dir.display());
-    env.update_config(|config| {
-        config.accounts.entry(account).or_default().download_dir = Some(dir);
-    })
-}
-
-/// The folder set with `config-dir`, absolute.
+/// The folder set with `config-dir` for all the courses, absolute.
 fn account_dir(config: &Config, account: &str, home: Option<&Path>) -> Result<Option<PathBuf>> {
     config
         .accounts
